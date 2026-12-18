@@ -1,0 +1,147 @@
+<!--
+    This project is licensed under the Apache License, Version 2.0.
+    See the LICENSE file for details.
+    Developer: Erivaldo Jair Xavier Mate (ErimCompany)
+-->
+
+# Erim Style Guide (`erim_style.md`)
+
+Guia oficial de arquitetura, estilo C++23, organização de diretórios e convenções de build dos projetos **ErimCompany** (`erim-*`).
+
+---
+
+## 1. Convenções de Código C++23
+
+- **Padrão:** C++23 (`CMAKE_CXX_STANDARD 23`, `CMAKE_CXX_EXTENSIONS OFF`), compilado preferencialmente com **Clang + Ninja** e flags estritas `-Wall -Wextra -Wpedantic -Werror`.
+- **Casts:** usar **C-style casts** (`(int)x`, `(DWORD)len`, `(LPWSTR)&msg`, `(unsigned char)c`). Evitar `static_cast`, `reinterpret_cast`, `const_cast` e `dynamic_cast`.
+- **Pré-processador (`#`):**
+  - **Nada de constantes C-style (`#define`)** — usar `constexpr`, `inline constexpr` ou `enum`.
+  - **`#if` / `#ifdef` apenas** para:
+    1. Condicionar inclusão de headers de sistema operacional (ex.: escolher `*.win.hpp` vs `*.unix.hpp` num header agregador), ou
+    2. Condicionar capacidades de CPU/arquitetura (ex.: `__SIZEOF_INT128__`, instruções SIMD).
+  - Não usar `#ifdef _WIN32` no meio da lógica de funções: separar por ficheiros `.win.` e `.unix.`.
+- **Formatação:** seguir estritamente o [`.clang-format`](.clang-format) deste repositório:
+  - `ColumnLimit: 80`, `IndentWidth: 4`, `UseTab: Never`
+  - `NamespaceIndentation: All`
+  - `BraceWrapping.AfterNamespace: true`, `BraceWrapping.BeforeElse: true`
+  - `AlignConsecutiveAssignments: Consecutive`
+  - `SortIncludes: Never`, `IncludeBlocks: Preserve`
+
+---
+
+## 2. Separação Multiplataforma (`.win.` / `.unix.`)
+
+A separação de código específico de sistema operacional é feita por sufixo no nome do ficheiro e filtrada automaticamente por [`platform.cmake`](platform.cmake), [`build_targets.cmake`](build_targets.cmake) e [`cxx_modules.cmake`](cxx_modules.cmake):
+
+| Ficheiro | Incluído em |
+| --- | --- |
+| `*.win.cpp` / `*.win.hpp` | Apenas Windows (`WIN32`) |
+| `*.unix.cpp` / `*.unix.hpp` | Apenas Linux / macOS / Unix (`NOT WIN32`) |
+| `*.common.cpp` / `*.cpp` | Todas as plataformas |
+
+- **Headers públicos** (`includes/*.hpp`) não devem expor `<windows.h>` nem headers POSIX diretamente.
+- Quando um header precisa de especialização por SO, usar um único `#if defined(_WIN32)` apenas para escolher `#include "<modulo>.win.hpp"` vs `#include "<modulo>.unix.hpp"`.
+
+---
+
+## 3. Auto-geração de Targets (`build_targets.cmake`)
+
+Os projetos devem usar `erim_set_build_targets("srcs")` de [`build_targets.cmake`](build_targets.cmake) em vez de listar targets manualmente.
+
+O helper percorre `srcs/` recursivamente, filtra `.win.` / `.unix.` automaticamente e cria um target com o nome da pasta (ou `${PROJECT_NAME}` na raiz de `srcs/`) conforme o ficheiro entry point:
+
+| Entry point | Target gerado |
+| --- | --- |
+| `main(.win\|.unix)?.cpp` | `add_executable(<nome>)` |
+| `shared(.win\|.unix)?.cpp` | `add_library(<nome> SHARED)` |
+| `static(.win\|.unix)?.cpp` ou `lib(.win\|.unix)?.cpp` | `add_library(<nome> STATIC)` |
+| `object(.win\|.unix)?.cpp` | `add_library(<nome> OBJECT)` |
+
+Regras importantes:
+- Cada pasta de target deve ter **no máximo 1 entry point** após o filtro de SO.
+- Sub-targets aninhados são suportados: os ficheiros de um sub-target são excluídos automaticamente do target pai.
+- Um `<pasta>/config.cmake` opcional é carregado na 3.ª passagem (após todos os targets existirem), recebendo `${erim_target_name}`.
+- A lista de targets criados é exportada em `${ERIM_BUILD_TARGETS}`.
+
+---
+
+## 4. Tipos de Projeto & Estrutura de Pastas
+
+### 4.1. Nomenclatura e Saída
+- Repositórios e pastas: **`kebab-case`** (`erim-*`).
+- Compilação local (`clang-debug` / `clang-native`): gera binários na pasta partilhada do workspace **`../bin/`** (via `ERIM_OUTPUT_DIR`).
+- Drivers/plugins (`VirtualDevice`): saída em **`../bin/drivers/`**.
+- Distribuição portátil (`ERIM_PORTABLE_DIST=ON`, static CRT `/MT` no Windows): saída em **`dist/<preset>/`**.
+
+### 4.2. Apps / Utilitários CLI & GUI
+Exemplos: `erim-ftp`, `erim-mms`, `erim-musa`, `erim-scada-m`, `erim-login`, `erim-git-share`.
+
+```text
+erim-<projeto>/
+├── CMake/
+│   └── compiler_options.cmake
+├── dependencies/
+│   └── erim_cmake_configs/       # submodule shallow (--depth 1) via git_submodules.cmake
+├── includes/
+│   ├── cli.hpp                   # erim::cli (argumentos e help)
+│   ├── colors.hpp                # erim::ui (ANSI: banner, step, ok, warn, error)
+│   └── platform.hpp              # fronteira OS-agnóstica
+├── resources/
+│   └── erim_<projeto>.rc         # VS_VERSION_INFO (CompanyName = "ErimCompany")
+├── scripts/
+│   ├── local_build.ps1
+│   ├── install.ps1
+│   └── build_msi.ps1             # opcional (com installer/*.wxs)
+├── srcs/
+│   ├── main.cpp                  # entry point -> auto-gera executável via build_targets.cmake
+│   ├── cli.cpp
+│   ├── platform.common.cpp
+│   ├── platform.win.cpp
+│   └── platform.unix.cpp
+├── .clang-format
+├── .gitignore
+├── .gitmodules
+├── CMakeLists.txt
+├── CMakePresets.json             # clang-debug, clang-native, win64, win32, unix64, unix86
+├── LICENSE
+└── README.md
+```
+
+### 4.3. Bibliotecas Base & Módulos C++23
+Exemplos: `erim-primitives`, `erim-gallery`, `erim-tickets`, `erim-concurrency`.
+
+Carregadas via [`cxx_modules.cmake`](cxx_modules.cmake) (como `OBJECT` em `cxx_modules/` ou `dependencies/`):
+- `*.ixx` / `*.cppm`: interface do módulo (`export module <nome>;`).
+- `*.hxx`: cabeçalho de re-exportação incluído dentro de `export { #include "<nome>.hxx" }` (também utilizável via `#include` clássico).
+- `config.cmake`: flags e dependências específicas do módulo (`${cxx_module_name}`).
+
+---
+
+## 5. Presets CMake Padrão (`CMakePresets.json`)
+
+| Preset | Build | Arquitetura | Saída |
+| --- | --- | --- | --- |
+| `clang-debug` | Debug | `-march=native` | `../bin` |
+| `clang-native` | Release (`-O3`) | `-march=native` | `../bin` |
+| `win64` | Release portátil (`/MT`) | `x86-64` | `dist/win64` |
+| `win32` | Release portátil (`/MT`) | `i686` | `dist/win32` |
+| `unix64` | Release portátil (`-m64`) | `x86-64` | `dist/unix64` |
+| `unix86` | Release portátil (`-m32`) | `i686` | `dist/unix86` |
+
+---
+
+## 6. Convenções de CLI e Interface de Terminal
+
+- Ativar ANSI/UTF-8 no arranque com `erim::ui::enable_ansi()` (implementação Windows/Unix separada em `platform.win.cpp` / `platform.unix.cpp`).
+- Usar helpers uniformes em `namespace erim::ui`: `banner(...)`, `step(...)`, `ok(...)`, `warn(...)`, `error(...)`.
+- Separar parsing de argumentos e ajuda em `namespace erim::cli` (`includes/cli.hpp` + `srcs/cli.cpp`).
+- Quando o comando opera sobre nomes de contas/alvos, suportar **wildcards (`*`, `?`) case-insensitive** e listas separadas por vírgula ou espaço (ex.: `erim_dev*`, `erim_dev6,erim_dev7`).
+
+---
+
+## 7. Checklist Antes de Commit
+
+1. **Formatação:** `clang-format -i` aplicado a todos os `.hpp` / `.cpp` com o `.clang-format` deste repositório.
+2. **Sem C++ casts:** grep por `_cast<` em `includes/` e `srcs/` devolve **0 ocorrências**.
+3. **Pré-processador limpo:** grep por `^\s*#` confirma **0 `#define` de constantes** e `#if`/`#ifdef` restritos apenas a inclusão de headers de SO ou CPU.
+4. **Build limpo:** `cmake --preset clang-native && cmake --build --preset clang-native` compila com **0 warnings** (`-Werror`).
