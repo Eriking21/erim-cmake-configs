@@ -68,7 +68,9 @@ Regras importantes:
 ## 4. Tipos de Projeto & Estrutura de Pastas
 
 ### 4.1. Nomenclatura e Saída
-- Repositórios e pastas: **`kebab-case`** (`erim-*`).
+- **Nomes no filesystem e GitHub (repositórios, pastas, submodules, ficheiros e binários `.exe`/`.dll`):** **`kebab-case`** (`-`) — ex.: `erim-snapshot`, `erim-snapshot.dll`, `erim-scada-m.exe`, `events-eev.dll`.
+- **Identificadores dentro dos ficheiros (C++ namespaces, módulos, funções, macros e targets CMake):** **`snake_case`** (`_`) — ex.: `erim::snapshot`, `erim_snapshot`, `ERIM_SNAPSHOT_*`.
+- **Estrutura padrão de módulos (3 blocos):** `driver/` (base + plugin com `driver/CMakeLists.txt` próprio, consumido via repo irmão ou `SPARSE_PATHS "driver"`), `cli/` e `gui/`.
 - Compilação local (`clang-debug` / `clang-native`): gera binários na pasta partilhada do workspace **`../bin/`** (via `ERIM_OUTPUT_DIR`).
 - Drivers/plugins (`VirtualDevice`): saída em **`../bin/drivers/`**.
 - Distribuição portátil (`ERIM_PORTABLE_DIST=ON`, static CRT `/MT` no Windows): saída em **`dist/<preset>/`**.
@@ -108,7 +110,7 @@ erim-<projeto>/
 ```
 
 ### 4.3. Bibliotecas Base & Módulos C++23
-Exemplos: `erim-primitives`, `erim-gallery`, `erim-tickets`, `erim-concurrency`.
+Exemplos: `erim-primitives`, `erim-snapshot`, `erim-tickets`, `erim-concurrency`.
 
 Carregadas via [`cxx_modules.cmake`](cxx_modules.cmake) (como `OBJECT` em `cxx_modules/` ou `dependencies/`):
 - `*.ixx` / `*.cppm`: interface do módulo (`export module <nome>;`).
