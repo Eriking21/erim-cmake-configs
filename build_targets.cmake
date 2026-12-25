@@ -28,10 +28,16 @@ function(erim_set_build_targets)
         set(_root_rel "srcs")
     endif()
 
+    if(ARGC GREATER 1 AND NOT "${ARGV1}" STREQUAL "")
+        set(_root_target_name "${ARGV1}")
+    else()
+        set(_root_target_name "${PROJECT_NAME}")
+    endif()
+
     if(IS_ABSOLUTE "${_root_rel}")
         set(_root_abs "${_root_rel}")
     else()
-        set(_root_abs "${PROJECT_SOURCE_DIR}/${_root_rel}")
+        set(_root_abs "${CMAKE_CURRENT_SOURCE_DIR}/${_root_rel}")
     endif()
 
     if(NOT EXISTS "${_root_abs}")
@@ -103,7 +109,7 @@ function(erim_set_build_targets)
         if(_rel_dir STREQUAL ".")
             set(_dir_id "__ERIM_ROOT__")
             set(_disp_dir "${_root_rel}")
-            set(_folder_name "${PROJECT_NAME}")
+            set(_folder_name "${_root_target_name}")
             set(_cfg_path "${_root_abs}/config.cmake")
         else()
             string(MAKE_C_IDENTIFIER "${_rel_dir}" _dir_id)
@@ -113,6 +119,9 @@ function(erim_set_build_targets)
         endif()
 
         set(_kind "${_erim_dir_kind_${_dir_id}}")
+        if(_kind STREQUAL "SHARED" AND ERIM_SHARED_AS_STATIC)
+            set(_kind "STATIC")
+        endif()
         string(REPLACE " " "_" _target_name "${_folder_name}")
 
         if(_target_name IN_LIST _created_targets)
@@ -188,4 +197,43 @@ function(erim_set_build_targets)
     endforeach()
 
     set(ERIM_BUILD_TARGETS "${_created_targets}" PARENT_SCOPE)
+endfunction()
+
+function(erim_configure_driver target_name)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/includes")
+        target_include_directories(${target_name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/includes")
+    endif()
+
+    if(TARGET erim::snapshot)
+        target_link_libraries(${target_name} PRIVATE erim::snapshot erim::tickets erim::primitives)
+    endif()
+
+    target_compile_features(${target_name} PRIVATE cxx_std_23)
+
+    if(WIN32)
+        target_compile_definitions(${target_name} PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00
+        )
+    endif()
+
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+
+    set_target_properties(${target_name} PROPERTIES PREFIX "")
+
+    if(DEFINED ERIM_RUNTIME_OUT_DIR AND NOT "${ERIM_RUNTIME_OUT_DIR}" STREQUAL "")
+        set_target_properties(${target_name} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY                "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG          "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE        "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL     "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            LIBRARY_OUTPUT_DIRECTORY                "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            LIBRARY_OUTPUT_DIRECTORY_DEBUG          "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            LIBRARY_OUTPUT_DIRECTORY_RELEASE        "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${ERIM_RUNTIME_OUT_DIR}/drivers"
+            LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL     "${ERIM_RUNTIME_OUT_DIR}/drivers"
+        )
+    endif()
 endfunction()
