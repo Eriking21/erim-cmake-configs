@@ -20,6 +20,7 @@
 
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/platform.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/embed_section.cmake")
 
 function(erim_set_build_targets)
     if(ARGC GREATER 0)
@@ -185,6 +186,14 @@ function(erim_set_build_targets)
             set("_erim_target_config_${_target_name}" "${_cfg_path}")
         endif()
 
+        # Auto-embutir ficheiro offline `.erim` ou `.erim_perm` na secção `.erim` (0 RAM)
+        get_filename_component(_target_dir_abs "${_cfg_path}" DIRECTORY)
+        if(EXISTS "${_target_dir_abs}/.erim")
+            erim_embed_section("${_target_name}" "${_target_dir_abs}/.erim")
+        elseif(EXISTS "${_target_dir_abs}/.erim_perm")
+            erim_embed_section("${_target_name}" "${_target_dir_abs}/.erim_perm")
+        endif()
+
         list(APPEND _created_targets "${_target_name}")
     endforeach()
 
@@ -204,7 +213,9 @@ function(erim_configure_driver target_name)
         target_include_directories(${target_name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/includes")
     endif()
 
-    if(TARGET erim::snapshot)
+    if(TARGET erim::snapshots)
+        target_link_libraries(${target_name} PRIVATE erim::snapshots erim::pools erim::primitives)
+    elseif(TARGET erim::snapshot)
         target_link_libraries(${target_name} PRIVATE erim::snapshot erim::tickets erim::primitives)
     endif()
 
