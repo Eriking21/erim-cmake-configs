@@ -177,9 +177,22 @@ function(erim_set_build_targets)
         if(_kind STREQUAL "EXECUTABLE")
             add_executable("${_target_name}" ${_target_srcs})
             message(STATUS "[erim_set_build_targets] EXECUTABLE: ${_target_name} (${_disp_dir})")
+            if(UNIX AND NOT APPLE)
+                target_link_options("${_target_name}" PRIVATE
+                    "-Wl,--enable-new-dtags"
+                    "-Wl,-rpath,\$ORIGIN/drivers/.active:\$ORIGIN/../../.active"
+                )
+            endif()
         else()
             add_library("${_target_name}" ${_kind} ${_target_srcs})
             message(STATUS "[erim_set_build_targets] ${_kind} LIB: ${_target_name} (${_disp_dir})")
+            if(_kind STREQUAL "SHARED" AND UNIX AND NOT APPLE)
+                target_link_options("${_target_name}" PRIVATE
+                    "-Wl,--enable-new-dtags"
+                    "-Wl,-soname,$<TARGET_FILE_NAME:${_target_name}>"
+                    "-Wl,-rpath,\$ORIGIN/drivers/.active:\$ORIGIN/../../.active"
+                )
+            endif()
         endif()
 
         if(EXISTS "${_cfg_path}")
