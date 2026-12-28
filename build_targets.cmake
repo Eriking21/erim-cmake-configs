@@ -177,22 +177,9 @@ function(erim_set_build_targets)
         if(_kind STREQUAL "EXECUTABLE")
             add_executable("${_target_name}" ${_target_srcs})
             message(STATUS "[erim_set_build_targets] EXECUTABLE: ${_target_name} (${_disp_dir})")
-            if(UNIX AND NOT APPLE)
-                target_link_options("${_target_name}" PRIVATE
-                    "-Wl,--enable-new-dtags"
-                    "-Wl,-rpath,\$ORIGIN/drivers/.active:\$ORIGIN/../../.active"
-                )
-            endif()
         else()
             add_library("${_target_name}" ${_kind} ${_target_srcs})
             message(STATUS "[erim_set_build_targets] ${_kind} LIB: ${_target_name} (${_disp_dir})")
-            if(_kind STREQUAL "SHARED" AND UNIX AND NOT APPLE)
-                target_link_options("${_target_name}" PRIVATE
-                    "-Wl,--enable-new-dtags"
-                    "-Wl,-soname,$<TARGET_FILE_NAME:${_target_name}>"
-                    "-Wl,-rpath,\$ORIGIN/drivers/.active:\$ORIGIN/../../.active"
-                )
-            endif()
         endif()
 
         if(EXISTS "${_cfg_path}")
@@ -226,10 +213,14 @@ function(erim_configure_driver target_name)
         target_include_directories(${target_name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/includes")
     endif()
 
-    if(TARGET erim::snapshots)
-        target_link_libraries(${target_name} PRIVATE erim::snapshots erim::pools erim::primitives)
-    elseif(TARGET erim::snapshot)
-        target_link_libraries(${target_name} PRIVATE erim::snapshot erim::tickets erim::primitives)
+    if(TARGET erim::snapshots_headers)
+        target_link_libraries(${target_name} PRIVATE erim::snapshots_headers)
+    endif()
+    if(TARGET erim::pools_headers)
+        target_link_libraries(${target_name} PRIVATE erim::pools_headers)
+    endif()
+    if(TARGET erim::primitives)
+        target_link_libraries(${target_name} PRIVATE erim::primitives)
     endif()
 
     target_compile_features(${target_name} PRIVATE cxx_std_23)
