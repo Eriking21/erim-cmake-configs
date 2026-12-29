@@ -13,6 +13,9 @@ Guia oficial de arquitetura, estilo C++23, organização de diretórios e conven
 ## 1. Convenções de Código C++23
 
 - **Padrão:** C++23 (`CMAKE_CXX_STANDARD 23`, `CMAKE_CXX_EXTENSIONS OFF`), compilado preferencialmente com **Clang + Ninja** e flags estritas `-Wall -Wextra -Wpedantic -Werror`.
+- **Structs & Unions (ISO C++23 `-Wpedantic` clean):**
+  - Usar **`union` anónima dentro de uma `struct` nomeada** (ex.: `struct alignas(8) Unit { union { uint64_t u64; ... }; };`) em vez de unions cruas ou structs auxiliares soltas no escopo global — mantém tipo trivial/aggregate (`Unit{.u64 = 0u}`) com métodos próprios.
+  - Qualquer **`struct` anónima dentro de uma `union` anónima DEVE ter uma instância nomeada** (ex.: `union { uint64_t raw; struct { uint32_t lo; uint32_t hi; } parts; };`), evitando a extensão GNU de anonymous struct (que falha em `-Wpedantic -Werror`) e evitando declarar structs nomeadas no escopo global.
 - **Casts:** usar **C-style casts** (`(int)x`, `(DWORD)len`, `(LPWSTR)&msg`, `(unsigned char)c`). Evitar `static_cast`, `reinterpret_cast`, `const_cast` e `dynamic_cast`.
 - **Pré-processador (`#`):**
   - **Nada de constantes C-style (`#define`)** — usar `constexpr`, `inline constexpr` ou `enum`.
