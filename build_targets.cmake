@@ -252,3 +252,74 @@ function(erim_configure_driver target_name)
         )
     endif()
 endfunction()
+
+# ==============================================================================
+# Auto-descoberta de plugins de auditoria (<repo>/audits/*.cpp ou plugins/*.cpp)
+# ==============================================================================
+function(erim_add_audit_plugins src_dir out_dir)
+    if(NOT EXISTS "${src_dir}")
+        return()
+    endif()
+    file(GLOB _audit_srcs CONFIGURE_DEPENDS "${src_dir}/*.cpp")
+    foreach(_psrc IN LISTS _audit_srcs)
+        get_filename_component(_pname "${_psrc}" NAME_WE)
+        string(REPLACE "-" "_" _ptarget "audit_plugin_${_pname}")
+        if(TARGET "${_ptarget}")
+            continue()
+        endif()
+        add_library(${_ptarget} MODULE "${_psrc}")
+        set_target_properties(${_ptarget} PROPERTIES
+            OUTPUT_NAME "${_pname}"
+            PREFIX ""
+            LIBRARY_OUTPUT_DIRECTORY                "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY                "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+        )
+        target_compile_features(${_ptarget} PRIVATE cxx_std_23)
+    endforeach()
+endfunction()
+
+# ==============================================================================
+# Auto-descoberta de plugins de benchmark (<repo>/benchmarks/*.cpp ou plugins/*.cpp)
+# ==============================================================================
+function(erim_add_benchmark_plugins src_dir out_dir bench_inc_dir)
+    if(NOT EXISTS "${src_dir}")
+        return()
+    endif()
+    get_filename_component(_repo_dir "${src_dir}" DIRECTORY)
+    file(GLOB _bench_srcs CONFIGURE_DEPENDS "${src_dir}/*.cpp")
+    foreach(_psrc IN LISTS _bench_srcs)
+        get_filename_component(_pname "${_psrc}" NAME_WE)
+        string(REPLACE "-" "_" _ptarget "bench_plugin_${_pname}")
+        if(TARGET "${_ptarget}")
+            continue()
+        endif()
+        add_library(${_ptarget} MODULE "${_psrc}")
+        target_include_directories(${_ptarget} PRIVATE "${bench_inc_dir}")
+        if(EXISTS "${_repo_dir}/includes")
+            target_include_directories(${_ptarget} PRIVATE "${_repo_dir}/includes")
+        endif()
+        target_compile_features(${_ptarget} PRIVATE cxx_std_23)
+        set_target_properties(${_ptarget} PROPERTIES
+            OUTPUT_NAME "${_pname}"
+            PREFIX ""
+            LIBRARY_OUTPUT_DIRECTORY                "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY                "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+        )
+    endforeach()
+endfunction()

@@ -73,6 +73,9 @@ Regras importantes:
 - **Estrutura padrão de módulos (3 blocos):** `driver/` (base + plugin com `driver/CMakeLists.txt` próprio, consumido via repo irmão ou `SPARSE_PATHS "driver"`), `cli/` e `gui/`.
 - Compilação local (`clang-debug` / `clang-native`): gera binários na pasta partilhada do workspace **`../bin/`** (via `ERIM_OUTPUT_DIR`).
 - Drivers/plugins (`VirtualDevice`): saída em **`../bin/drivers/`**.
+- **Plugins por projeto (`audits/` e `benchmarks/`):**
+  - `<repo>/audits/*.cpp`: plugins específicos de auditoria do projeto (descobertos automaticamente pelo `erim-driver-audit` via `erim_add_audit_plugins`, viram `--<nome>`). Regras globais do ecossistema ficam em `erim-driver-audit/plugins/`.
+  - `<repo>/benchmarks/*.cpp`: plugins de benchmark/stress específicos do projeto (descobertos automaticamente pelo `erim-bench` via `erim_add_benchmark_plugins`, compilados em `../bin/plugins/<nome>.dll`).
 - Distribuição portátil (`ERIM_PORTABLE_DIST=ON`, static CRT `/MT` no Windows): saída em **`dist/<preset>/`**.
 
 ### 4.2. Apps / Utilitários CLI & GUI
