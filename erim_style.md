@@ -124,6 +124,10 @@ Carregadas via [`cxx_modules.cmake`](cxx_modules.cmake) (como `OBJECT` em `cxx_m
 
 ## 5. Presets CMake Padrão (`CMakePresets.json`)
 
+- **Obrigatório em todo repositório `erim-*`** (regra de **projeto**, não auditada pelo plugin por-ficheiro `--erim-style`, que só inspeciona `.cpp/.hpp/.h/.hxx/.ixx/.c`).
+- Definir sempre **ambos** `"CMAKE_C_COMPILER": "clang"` e `"CMAKE_CXX_COMPILER": "clang++"` nos presets — nunca omitir `CMAKE_C_COMPILER` no Windows (evita que o CMake caia no MSVC `cl.exe` para C e falhe com `C1902`).
+- Configurar e compilar sempre via preset (`cmake --preset clang-native && cmake --build --preset clang-native` ou `clang-debug`), em vez de invocar `cmake -S ... -B ... -G Ninja` manualmente.
+
 | Preset | Build | Arquitetura | Saída |
 | --- | --- | --- | --- |
 | `clang-debug` | Debug | `-march=native` | `../bin` |
@@ -149,4 +153,4 @@ Carregadas via [`cxx_modules.cmake`](cxx_modules.cmake) (como `OBJECT` em `cxx_m
 1. **Formatação:** `clang-format -i` aplicado a todos os `.hpp` / `.cpp` com o `.clang-format` deste repositório.
 2. **Sem C++ casts:** grep por `_cast<` em `includes/` e `srcs/` devolve **0 ocorrências**.
 3. **Pré-processador limpo:** grep por `^\s*#` confirma **0 `#define` de constantes** e `#if`/`#ifdef` restritos apenas a inclusão de headers de SO ou CPU.
-4. **Build limpo:** `cmake --preset clang-native && cmake --build --preset clang-native` compila com **0 warnings** (`-Werror`).
+4. **Presets e build limpo:** `CMakePresets.json` presente com `CMAKE_C_COMPILER: "clang"` e `CMAKE_CXX_COMPILER: "clang++"`; `cmake --preset clang-native && cmake --build --preset clang-native` compila com **0 warnings** (`-Werror`).
