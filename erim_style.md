@@ -16,13 +16,23 @@ Guia oficial de arquitetura, estilo C++23, organização de diretórios e conven
 - **Structs & Unions (ISO C++23 `-Wpedantic` clean):**
   - Usar **`union` anónima dentro de uma `struct` nomeada** (ex.: `struct alignas(8) Unit { union { uint64_t u64; ... }; };`) em vez de unions cruas ou structs auxiliares soltas no escopo global — mantém tipo trivial/aggregate (`Unit{.u64 = 0u}`) com métodos próprios.
   - Qualquer **`struct` anónima dentro de uma `union` anónima DEVE ter uma instância nomeada** (ex.: `union { uint64_t raw; struct { uint32_t lo; uint32_t hi; } parts; };`), evitando a extensão GNU de anonymous struct (que falha em `-Wpedantic -Werror`) e evitando declarar structs nomeadas no escopo global.
+- **Gestão de Recursos (Zero-Cost RAII & `erim::remember_to` de `erim-primitives/raii.hpp`):**
+  - **Construção infalível:** usar **zero-cost RAII** direto (destrutor determinístico inline, sem `bool active` nem exceções).
+  - **Construção falível (handles, FDs, pipes, tokens, buffers):** validar o erro primeiro e registar imediatamente o cleanup por referência (`T&`) com **`erim::remember_to<callback>`** (evitando duplicação de `close`/`CloseHandle`/`free` em múltiplos `if (...) return err;`):
+    ```cpp
+    int fd = ::open(path, O_RDONLY);
+    if (fd == -1)
+        return error;
+    erim::remember_to<::close, erim::only_if(true), decltype(fd)> _guard(fd);
+    ```
+    Suporta funções livres (`callback(val)`), métodos por valor (`(val.*cb)()`) e por ponteiro (`(val->*cb)()`), além de eliminação em compile-time via `erim::only_if(cond)`.
 - **Casts:** usar **C-style casts** (`(int)x`, `(DWORD)len`, `(LPWSTR)&msg`, `(unsigned char)c`). Evitar `static_cast`, `reinterpret_cast`, `const_cast` e `dynamic_cast`.
 - **Pré-processador (`#`):**
   - **Nada de constantes C-style (`#define`)** — usar `constexpr`, `inline constexpr` ou `enum`.
   - **`#if` / `#ifdef` apenas** para:
-    1. Condicionar inclusão de headers de sistema operacional (ex.: escolher `*.win.hpp` vs `*.unix.hpp` num header agregador), ou
-    2. Condicionar capacidades de CPU/arquitetura (ex.: `__SIZEOF_INT128__`, instruções SIMD).
-  - Não usar `#ifdef _WIN32` no meio da lógica de funções: separar por ficheiros `.win.` e `.unix.`.
+    1. Condicionar inclusão de headers de sistema operacional (ex.: escolher `*.win.hpp` vs `*.unix.hpp` vs `*.rtos.hpp` / `*.esp32.hpp` num header agregador), ou
+    2. Condicionar capacidades de CPU/arquitetura (ex.: `__SIZEOF_INT128__`, instruções SIMD) ou perfis de memória embarcada (`ERIM_TLS_EMBEDDED`).
+  - Não usar `#ifdef _WIN32` / `#ifdef ESP_PLATFORM` no meio da lógica de funções: separar por ficheiros `.win.`, `.unix.`, `.rtos.` e `.esp32.`.
 - **Formatação:** seguir estritamente o [`.clang-format`](.clang-format) deste repositório:
   - `ColumnLimit: 80`, `IndentWidth: 4`, `UseTab: Never`
   - `NamespaceIndentation: All`
@@ -32,18 +42,21 @@ Guia oficial de arquitetura, estilo C++23, organização de diretórios e conven
 
 ---
 
-## 2. Separação Multiplataforma (`.win.` / `.unix.`)
+## 2. Separação Multiplataforma (`.win.` / `.unix.` / `.rtos.` / `.esp32.`)
 
-A separação de código específico de sistema operacional é feita por sufixo no nome do ficheiro e filtrada automaticamente por [`platform.cmake`](platform.cmake), [`build_targets.cmake`](build_targets.cmake) e [`cxx_modules.cmake`](cxx_modules.cmake):
+A separação de código específico de sistema operacional / RTOS é feita por sufixo no nome do ficheiro e filtrada automaticamente por [`platform.cmake`](platform.cmake), [`build_targets.cmake`](build_targets.cmake) e [`cxx_modules.cmake`](cxx_modules.cmake):
 
 | Ficheiro | Incluído em |
 | --- | --- |
 | `*.win.cpp` / `*.win.hpp` | Apenas Windows (`WIN32`) |
-| `*.unix.cpp` / `*.unix.hpp` | Apenas Linux / macOS / Unix (`NOT WIN32`) |
+| `*.unix.cpp` / `*.unix.hpp` | Apenas Linux / macOS / Unix (desktop, `NOT WIN32` e `NOT ERIM_RTOS` / `ESP_PLATFORM`) |
+| `*.rtos.cpp` / `*.rtos.hpp` | RTOS genérico (`ERIM_RTOS` ou `ESP_PLATFORM`: FreeRTOS, LwIP, Zephyr, STM32, RP2040, ESP32) |
+| `*.esp32.cpp` / `*.esp32.hpp` | Apenas ESP-IDF (`ESP_PLATFORM`: TRNG `esp_fill_random`, `esp_timer`, aceleradores hardware, PSRAM). Sobrepõe-se automaticamente ao `*.rtos.*` com o mesmo nome base |
 | `*.common.cpp` / `*.cpp` | Todas as plataformas |
 
-- **Headers públicos** (`includes/*.hpp`) não devem expor `<windows.h>` nem headers POSIX diretamente.
-- Quando um header precisa de especialização por SO, usar um único `#if defined(_WIN32)` apenas para escolher `#include "<modulo>.win.hpp"` vs `#include "<modulo>.unix.hpp"`.
+- Em alvos `ESP_PLATFORM` ou `ERIM_RTOS`, `erim_set_build_targets` converte automaticamente targets `SHARED` (`shared.cpp`) em bibliotecas `STATIC`.
+- **Headers públicos** (`includes/*.hpp`) não devem expor `<windows.h>`, headers POSIX nem headers ESP-IDF/FreeRTOS diretamente.
+- Quando um header precisa de especialização por SO, usar um único bloco `#if defined(ESP_PLATFORM)` / `#elif defined(ERIM_RTOS)` / `#elif defined(_WIN32)` / `#else` apenas para escolher `#include "<modulo>.<plat>.hpp"`.
 
 ---
 

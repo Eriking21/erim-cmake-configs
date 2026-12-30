@@ -7,6 +7,7 @@ set(CMAKE_EXPERIMENTAL_CXX_MODULE_CMAKE_API "2182bf5c-ef0d-489a-91da-49dbc3090d2
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include("${CMAKE_CURRENT_LIST_DIR}/git_submodules.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/platform.cmake")
 
 # ==============================================================================
 # 1. CORE CXX MODULES (em cxx_modules/ e dependencies/) - Compilados como OBJECT
@@ -45,15 +46,9 @@ foreach(_mod_root "cxx_modules" "dependencies")
             list(FILTER priv INCLUDE REGEX "^${_mod_root}/${tName}/.*/[^/]+(.ixx|.cppm)$")
             list(FILTER pub INCLUDE REGEX "^${_mod_root}/${tName}/[^/]+(.ixx|.cppm)$")
 
-            if(WIN32)
-                list(FILTER srcs EXCLUDE REGEX "\.unix\.")
-                list(FILTER priv EXCLUDE REGEX "\.unix\.")
-                list(FILTER pub EXCLUDE REGEX "\.unix\.")
-            else()
-                list(FILTER srcs EXCLUDE REGEX "\.win\.")
-                list(FILTER priv EXCLUDE REGEX "\.win\.")
-                list(FILTER pub EXCLUDE REGEX "\.win\.")
-            endif()
+            erim_filter_platform_sources(srcs)
+            erim_filter_platform_sources(priv)
+            erim_filter_platform_sources(pub)
 
             # Em dependencies/, so registra pastas que realmente possuem .ixx/.cppm
             if(_mod_root STREQUAL "dependencies" AND NOT (pub OR priv))

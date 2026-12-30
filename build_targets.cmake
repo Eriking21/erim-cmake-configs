@@ -3,13 +3,13 @@
 # ==============================================================================
 # Escaneia recursivamente <root_dir> (default: "srcs") e gera automaticamente
 # targets com o nome da pasta (ou `${PROJECT_NAME}` se na raiz de <root_dir>):
-#   - main(.win|.unix)?.cpp          -> add_executable(<nome>)
-#   - shared(.win|.unix)?.cpp        -> add_library(<nome> SHARED)
-#   - static(.win|.unix)?.cpp / lib  -> add_library(<nome> STATIC)
-#   - object(.win|.unix)?.cpp        -> add_library(<nome> OBJECT)
+#   - main(.win|.unix|.rtos|.esp32)?.cpp          -> add_executable(<nome>)
+#   - shared(.win|.unix|.rtos|.esp32)?.cpp        -> add_library(<nome> SHARED)
+#   - static(.win|.unix|.rtos|.esp32)?.cpp / lib  -> add_library(<nome> STATIC)
+#   - object(.win|.unix|.rtos|.esp32)?.cpp        -> add_library(<nome> OBJECT)
 #
 # Regras:
-#   - Filtra automaticamente arquivos .win. / .unix. via platform.cmake.
+#   - Filtra automaticamente arquivos .win. / .unix. / .rtos. / .esp32. via platform.cmake.
 #   - FATAL_ERROR se uma pasta tiver mais de 1 entry point (apos filtro de SO).
 #   - Targets aninhados sao suportados: arquivos de um sub-target sao excluidos
 #     automaticamente do target pai (pastas comuns sem entry point pertencem ao pai).
@@ -70,13 +70,13 @@ function(erim_set_build_targets)
 
         get_filename_component(_fname "${_rel_file}" NAME)
         set(_kind "")
-        if(_fname MATCHES "^main(\\.(win|unix))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
+        if(_fname MATCHES "^main(\\.(win|unix|rtos|esp32))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
             set(_kind "EXECUTABLE")
-        elseif(_fname MATCHES "^shared(\\.(win|unix))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
+        elseif(_fname MATCHES "^shared(\\.(win|unix|rtos|esp32))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
             set(_kind "SHARED")
-        elseif(_fname MATCHES "^(static|lib)(\\.(win|unix))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
+        elseif(_fname MATCHES "^(static|lib)(\\.(win|unix|rtos|esp32))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
             set(_kind "STATIC")
-        elseif(_fname MATCHES "^object(\\.(win|unix))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
+        elseif(_fname MATCHES "^object(\\.(win|unix|rtos|esp32))?\\.(c|C|cpp|CPP|cc|CC|cxx|CXX|c\\+\\+)$")
             set(_kind "OBJECT")
         endif()
 
@@ -120,7 +120,7 @@ function(erim_set_build_targets)
         endif()
 
         set(_kind "${_erim_dir_kind_${_dir_id}}")
-        if(_kind STREQUAL "SHARED" AND ERIM_SHARED_AS_STATIC)
+        if(_kind STREQUAL "SHARED" AND (ERIM_SHARED_AS_STATIC OR ESP_PLATFORM OR ERIM_RTOS))
             set(_kind "STATIC")
         endif()
         string(REPLACE " " "_" _target_name "${_folder_name}")
@@ -307,6 +307,56 @@ function(erim_add_benchmark_plugins src_dir out_dir bench_inc_dir)
             target_include_directories(${_ptarget} PRIVATE "${_repo_dir}/includes")
         endif()
         target_compile_features(${_ptarget} PRIVATE cxx_std_23)
+        set_target_properties(${_ptarget} PROPERTIES
+            OUTPUT_NAME "${_pname}"
+            PREFIX ""
+            LIBRARY_OUTPUT_DIRECTORY                "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY                "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG          "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE        "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${out_dir}"
+            RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL     "${out_dir}"
+        )
+    endforeach()
+endfunction()
+
+# ==============================================================================
+# Auto-descoberta de plugins de teste (<repo>/tests/plugins/*.cpp ou plugins/*.cpp)
+# ==============================================================================
+function(erim_add_test_plugins src_dir out_dir test_inc_dir)
+    if(NOT EXISTS "${src_dir}")
+        return()
+    endif()
+    get_filename_component(_parent_dir "${src_dir}" DIRECTORY)
+    get_filename_component(_parent_name "${_parent_dir}" NAME)
+    if(_parent_name STREQUAL "tests")
+        get_filename_component(_repo_dir "${_parent_dir}" DIRECTORY)
+    else()
+        set(_repo_dir "${_parent_dir}")
+    endif()
+    file(GLOB _test_srcs CONFIGURE_DEPENDS "${src_dir}/*.cpp")
+    foreach(_psrc IN LISTS _test_srcs)
+        get_filename_component(_pname "${_psrc}" NAME_WE)
+        string(REPLACE "-" "_" _ptarget "test_plugin_${_pname}")
+        if(TARGET "${_ptarget}")
+            continue()
+        endif()
+        add_library(${_ptarget} MODULE "${_psrc}")
+        target_include_directories(${_ptarget} PRIVATE "${test_inc_dir}")
+        if(EXISTS "${_repo_dir}/includes")
+            target_include_directories(${_ptarget} PRIVATE "${_repo_dir}/includes")
+        endif()
+        if(EXISTS "${_repo_dir}/driver/includes")
+            target_include_directories(${_ptarget} PRIVATE "${_repo_dir}/driver/includes")
+        endif()
+        target_compile_features(${_ptarget} PRIVATE cxx_std_23)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+            target_compile_options(${_ptarget} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
         set_target_properties(${_ptarget} PROPERTIES
             OUTPUT_NAME "${_pname}"
             PREFIX ""
